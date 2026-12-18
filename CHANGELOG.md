@@ -5,6 +5,8 @@ integration instructions.
 
 ## Unreleased
 
+## 0.3.4 - 2026-12-18
+
 ### Changed
 
 - Password resets and password change notifications now read the sender from
