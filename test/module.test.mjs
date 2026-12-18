@@ -74,6 +74,8 @@ async function configuredModule(modules = []) {
 
 test("a consuming site gets Tailwind automatically and the CMS config is included", async () => {
   const { options, configureVite } = await configuredModule();
+  assert.equal(options.runtimeConfig.devMailTo, "");
+  assert.equal(options.runtimeConfig.public.devMailTo, undefined);
   assert(options.css.some((path) => path.endsWith("/runtime/cms.css")));
   const config = {};
   configureVite({ config });

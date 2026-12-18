@@ -8,7 +8,7 @@ import {
 } from "nuxt/server";
 import { checkLogin } from "./utils/check-login.js";
 import { getEmailFrom } from "./utils/email-from.js";
-import { sendEmail } from "./utils/send-email.js";
+import { getDevMailTo, sendEmail } from "./utils/send-email.js";
 import { messageEmailReset } from "./content/message-email-reset.js";
 import { createResetToken } from "./utils/reset-token.js";
 import { getCmsRequestURL } from "./utils/request.js";
@@ -40,7 +40,8 @@ export default defineEventHandler(async (event) => {
   }
 
   const db = useDrizzle(event.context.cloudflare.env.DB);
-  // A missing sender must fail identically for known and unknown accounts.
+  // Check mail configuration before changing reset tokens for any account.
+  getDevMailTo(config);
   const emailFrom = await getEmailFrom(db);
   const user = await db
     .select()

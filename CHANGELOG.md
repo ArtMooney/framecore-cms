@@ -5,6 +5,13 @@ integration instructions.
 
 ## Unreleased
 
+## 0.3.6 - 2026-12-18
+
+### Added
+
+- Set `NUXT_DEV_MAIL_TO` in a private test environment to send all CMS password
+  emails and replies to one inbox. Leave it unset for normal delivery.
+
 ## 0.3.5 - 2026-12-18
 
 ### Added

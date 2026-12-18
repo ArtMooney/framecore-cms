@@ -114,6 +114,7 @@ beforeEach(() => {
   sqlite
     .prepare("INSERT INTO admin_accounts VALUES (1, ?, ?, NULL)")
     .run("Admin@example.test", originalPassword);
+  delete fixture.runtimeConfig.devMailTo;
   fixture.sentEmails = [];
   fixture.failEmail = false;
 });
@@ -213,6 +214,48 @@ test("reset links use the site's origin and the stored email address", async () 
       .includes(`https://site.example.test/admin?validation=${token}`),
   );
   assert.ok(!message.get("text").includes("another.example.test"));
+});
+
+test("a private inbox receives all password emails and replies", async () => {
+  fixture.runtimeConfig.devMailTo = " dev@example.test ";
+  assert.equal(
+    (await request("reset", { email: "admin@example.test" })).status,
+    200,
+  );
+  const { reset_id } = sqlite
+    .prepare("SELECT reset_id FROM admin_accounts")
+    .get();
+  const change = await request("new-password", {
+    validation: reset_id,
+    password: "replacement",
+  });
+  assert.equal(change.status, 200);
+  assert.equal(fixture.sentEmails.length, 2);
+  for (const {
+    options: { body },
+  } of fixture.sentEmails) {
+    assert.deepEqual(body.getAll("to"), ["dev@example.test"]);
+    assert.equal(body.get("from"), "CMS <cms@example.test>");
+    assert.equal(body.get("h:Reply-To"), "dev@example.test");
+  }
+});
+
+test("invalid overrides preserve reset tokens and blank overrides keep normal delivery", async () => {
+  const validation = createResetToken();
+  storeToken(validation);
+  const account = { email: "admin@example.test" };
+  fixture.runtimeConfig.devMailTo = "dev@example.test,extra@example.test";
+  assert.equal((await request("reset", account)).status, 500);
+  assert.equal(
+    sqlite.prepare("SELECT reset_id FROM admin_accounts").get().reset_id,
+    validation,
+  );
+  assert.equal(fixture.sentEmails.length, 0);
+  fixture.runtimeConfig.devMailTo = "  ";
+  await request("reset", account);
+  const { body } = fixture.sentEmails[0].options;
+  assert.equal(body.get("to"), "Admin@example.test");
+  assert.equal(body.has("h:Reply-To"), false);
 });
 
 test("missing or invalid senders preserve existing reset links for all accounts", async () => {

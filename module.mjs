@@ -72,6 +72,7 @@ export default defineNuxtModule({
       "userName",
       "userPass",
       "mailgunApiKey",
+      "devMailTo",
       "cmsMailgunDomain",
       "cmsSessionPassword",
     ]) {

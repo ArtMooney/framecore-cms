@@ -242,6 +242,7 @@ its hosting environment instead. See [Nuxt runtime config](https://nuxt.com/docs
 | Variable                    | When needed                      | Purpose / default                                                                        |
 | --------------------------- | -------------------------------- | ---------------------------------------------------------------------------------------- |
 | `NUXT_MAILGUN_API_KEY`      | Password emails                  | Mailgun API key, available only on the server.                                           |
+| `NUXT_DEV_MAIL_TO`          | Isolated testing                 | Redirect all password emails and replies to one private inbox. Leave unset in production. |
 | `NUXT_CMS_MAILGUN_DOMAIN`   | Password emails                  | Sending domain configured in Mailgun.                                                    |
 | `NUXT_CMS_MAILGUN_BASE_URL` | A different Mailgun API endpoint | Optional; defaults to `https://api.eu.mailgun.net`.                                      |
 | `NUXT_USER_NAME`            | Basic-auth API configuration     | Server-side API username. Must match `NUXT_PUBLIC_USER_NAME`.                            |
@@ -255,6 +256,10 @@ its hosting environment instead. See [Nuxt runtime config](https://nuxt.com/docs
 | `NUXT_PUBLIC_USER_NAME`      | Basic-auth API configuration      | Username sent by the browser with CMS API requests.                  |
 | `NUXT_PUBLIC_USER_PASS`      | Basic-auth API configuration      | Password sent by the browser with CMS API requests.                  |
 | `NUXT_PUBLIC_IMAGE_BASE_URL` | Images served from another origin | Base URL used for CMS image previews. Defaults to the site's origin. |
+
+A nonempty `NUXT_DEV_MAIL_TO` receives password reset links and password change
+notifications for every account. Use it only in an isolated test environment
+with a private inbox. An empty value keeps normal delivery.
 
 Set all four Basic-auth variables, with matching server/browser values. They
 are visible to visitors through the public pair and are not an admin secret.
