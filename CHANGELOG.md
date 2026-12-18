@@ -5,6 +5,12 @@ integration instructions.
 
 ## Unreleased
 
+### Changed
+
+- Password resets and password change notifications now read the sender from
+  the site's `settings.emailFrom` at `id = 1`. Migrate and populate the site's
+  settings table before upgrading. The CMS no longer uses `NUXT_EMAIL_FROM`.
+
 ## 0.3.3 - 2026-11-09
 
 ### Fixed

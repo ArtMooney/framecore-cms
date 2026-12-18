@@ -7,6 +7,7 @@ import {
   useRuntimeConfig,
 } from "nuxt/server";
 import { checkLogin } from "./utils/check-login.js";
+import { getEmailFrom } from "./utils/email-from.js";
 import { hashPassword } from "./utils/password.js";
 import { isValidResetToken } from "./utils/reset-token.js";
 import { sendEmail } from "./utils/send-email.js";
@@ -86,15 +87,17 @@ export default defineEventHandler(async (event) => {
     });
   }
 
-  await sendEmail(
-    config.emailFrom,
-    user[0].email,
-    "Your password to log into Simple CMS was changed",
-    await messageNewPassword(),
-    config.mailgunApiKey,
-  ).catch((error) => {
+  try {
+    await sendEmail(
+      await getEmailFrom(db),
+      user[0].email,
+      "Your password to log into Simple CMS was changed",
+      await messageNewPassword(),
+      config.mailgunApiKey,
+    );
+  } catch (error) {
     console.error("framecore-cms: password change notification failed", error);
-  });
+  }
 
   return "ok";
 });

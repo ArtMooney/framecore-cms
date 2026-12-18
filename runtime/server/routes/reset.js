@@ -7,6 +7,7 @@ import {
   useRuntimeConfig,
 } from "nuxt/server";
 import { checkLogin } from "./utils/check-login.js";
+import { getEmailFrom } from "./utils/email-from.js";
 import { sendEmail } from "./utils/send-email.js";
 import { messageEmailReset } from "./content/message-email-reset.js";
 import { createResetToken } from "./utils/reset-token.js";
@@ -39,6 +40,8 @@ export default defineEventHandler(async (event) => {
   }
 
   const db = useDrizzle(event.context.cloudflare.env.DB);
+  // A missing sender must fail identically for known and unknown accounts.
+  const emailFrom = await getEmailFrom(db);
   const user = await db
     .select()
     .from(users)
@@ -64,7 +67,7 @@ export default defineEventHandler(async (event) => {
 
   const pageUrl = new URL("/admin", getCmsRequestURL(event)).href;
   await sendEmail(
-    config.emailFrom,
+    emailFrom,
     user[0].email,
     "Change password for your account on Simple CMS",
     await messageEmailReset(pageUrl, resetId),

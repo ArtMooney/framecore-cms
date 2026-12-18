@@ -8,6 +8,10 @@ import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
 const fixtureKey = Symbol.for("framecore-cms.backend-test");
 const fixture = {
   schema: {
+    settings: sqliteTable("site_settings", {
+      id: integer("id").primaryKey(),
+      emailFrom: text("email_from"),
+    }),
     users: sqliteTable("admin_accounts", {
       id: integer("id").primaryKey(),
       email: text("email"),
@@ -129,6 +133,8 @@ let adminCookie;
 
 before(async () => {
   sqlite.exec(`
+    CREATE TABLE site_settings (id INTEGER PRIMARY KEY, email_from TEXT);
+    INSERT INTO site_settings VALUES (1, 'cms@example.test');
     CREATE TABLE admin_accounts (id INTEGER PRIMARY KEY, email TEXT, password TEXT, reset_id TEXT);
     CREATE TABLE site_products (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, sort_order INTEGER);
     CREATE TABLE product_archive (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, sort_order INTEGER);
@@ -295,6 +301,7 @@ test("CRUD and sorting work with a host table outside the original site schema",
     2,
   );
   assert.equal((await request("rows", { table_id: "users" })).status, 400);
+  assert.equal((await request("rows", { table_id: "settings" })).status, 400);
 });
 
 test("public static content and login retain their existing API contracts", async () => {
@@ -647,6 +654,10 @@ test("password reset invalidates existing sessions immediately", async () => {
         )
       ).status,
       200,
+    );
+    assert.equal(
+      fixture.sentEmail.options.body.get("from"),
+      "cms@example.test",
     );
     assert.deepEqual((await request("session")).body, { authenticated: false });
     assert.equal((await request("config", {})).status, 401);

@@ -17,6 +17,10 @@ import {
 const fixtureKey = Symbol.for("framecore-cms.reset-test");
 const fixture = {
   schema: {
+    settings: sqliteTable("site_settings", {
+      id: integer("id").primaryKey(),
+      emailFrom: text("email_from"),
+    }),
     users: sqliteTable("admin_accounts", {
       id: integer("id").primaryKey(),
       email: text("email"),
@@ -29,7 +33,6 @@ const fixture = {
     userPass: "public-key",
     cmsMailgunDomain: "mg.example.test",
     cmsMailgunBaseUrl: "https://api.mailgun.test/",
-    emailFrom: "CMS <cms@example.test>",
     mailgunApiKey: "test-key",
   },
   sentEmails: [],
@@ -89,6 +92,9 @@ let originalPassword;
 
 before(async () => {
   sqlite.exec(
+    "CREATE TABLE site_settings (id INTEGER PRIMARY KEY, email_from TEXT)",
+  );
+  sqlite.exec(
     "CREATE TABLE admin_accounts (id INTEGER PRIMARY KEY, email TEXT, password TEXT, reset_id TEXT)",
   );
   originalPassword = await hashPassword("original-password");
@@ -100,6 +106,10 @@ before(async () => {
 });
 
 beforeEach(() => {
+  sqlite.exec("DELETE FROM site_settings");
+  sqlite
+    .prepare("INSERT INTO site_settings VALUES (1, ?)")
+    .run(" CMS <cms@example.test> ");
   sqlite.exec("DELETE FROM admin_accounts");
   sqlite
     .prepare("INSERT INTO admin_accounts VALUES (1, ?, ?, NULL)")
@@ -195,6 +205,7 @@ test("reset links use the site's origin and the stored email address", async () 
   assert.equal(isValidResetToken(token), true);
   assert.equal(fixture.sentEmails.length, 1);
   const message = fixture.sentEmails[0].options.body;
+  assert.equal(message.get("from"), "CMS <cms@example.test>");
   assert.equal(message.get("to"), "Admin@example.test");
   assert.ok(
     message
@@ -202,6 +213,29 @@ test("reset links use the site's origin and the stored email address", async () 
       .includes(`https://site.example.test/admin?validation=${token}`),
   );
   assert.ok(!message.get("text").includes("another.example.test"));
+});
+
+test("missing or invalid senders preserve existing reset links for all accounts", async () => {
+  const token = createResetToken();
+  storeToken(token);
+  for (const sender of [
+    null,
+    "   ",
+    "a@example.test\nBcc: other@example.test",
+  ]) {
+    sqlite.exec("DELETE FROM site_settings");
+    if (sender !== null) {
+      sqlite.prepare("INSERT INTO site_settings VALUES (1, ?)").run(sender);
+    }
+    for (const email of ["admin@example.test", "missing@example.test"]) {
+      assert.equal((await request("reset", { email })).status, 500);
+    }
+    assert.equal(
+      sqlite.prepare("SELECT reset_id FROM admin_accounts").get().reset_id,
+      token,
+    );
+    assert.equal(fixture.sentEmails.length, 0);
+  }
 });
 
 test("reset tokens expire after 30 minutes and reject future or old-style codes", async () => {
@@ -251,6 +285,7 @@ test("SQL wildcard codes cannot match a real stored reset token", async () => {
 });
 
 test("a reset code changes the password once and preserves the hash format", async () => {
+  sqlite.exec("UPDATE site_settings SET email_from = 'changed@example.test'");
   const validation = createResetToken();
   storeToken(validation);
   assert.equal((await request("validate", { validation })).status, 200);
@@ -264,6 +299,15 @@ test("a reset code changes the password once and preserves the hash format", asy
     .get();
   assert.equal(await verifyPassword("replacement", user.password), true);
   assert.equal(user.reset_id, "");
+  assert.equal(fixture.sentEmails.length, 1);
+  assert.equal(
+    fixture.sentEmails[0].options.body.get("from"),
+    "changed@example.test",
+  );
+  assert.equal(
+    fixture.sentEmails[0].options.body.get("to"),
+    "Admin@example.test",
+  );
   assert.equal((await request("validate", { validation })).status, 404);
   assert.equal(
     (
@@ -302,6 +346,23 @@ test("a failed notification does not report a saved password change as failed", 
       sqlite.prepare("SELECT password FROM admin_accounts").get().password,
     ),
     true,
+  );
+});
+
+test("a missing sender does not undo a password change", async (context) => {
+  sqlite.exec("DELETE FROM site_settings");
+  const validation = createResetToken();
+  storeToken(validation);
+  context.mock.method(console, "error", () => {});
+  const response = await request("new-password", {
+    validation,
+    password: "replacement",
+  });
+  assert.equal(response.status, 200);
+  assert.equal(fixture.sentEmails.length, 0);
+  assert.equal(
+    sqlite.prepare("SELECT reset_id FROM admin_accounts").get().reset_id,
+    "",
   );
 });
 

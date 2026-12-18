@@ -108,6 +108,25 @@ JavaScript export/field names; each site chooses the SQL table and column names,
 constraints and extra fields. For example, `users` may map to an
 `admin_accounts` SQL table. The CMS never creates or migrates these tables.
 
+### Password email sender
+
+Before upgrading a site that sends password emails, add `schema.settings` in
+the site and apply its migration in each environment. The CMS reads
+`settings.emailFrom` from the row with `id = 1` for both reset links and
+password change notifications. Populate this row before deploying the new CMS.
+For example, with SQL column names `id` and `email_from`:
+
+```sql
+INSERT INTO settings (id, email_from) VALUES (1, 'CMS <cms@example.com>');
+```
+
+Use the site's existing sender address. Keep settings out of `static_content`
+and omit it from `cmsTables` to keep it server-only. Password emails always
+go to the account's stored address. Site-specific forms may still need their
+own environment variables.
+
+### Editable tables
+
 Each editable table needs an `id` primary key and a numeric `sortOrder` column.
 Provide field settings for every column; use `hidden: true` for system columns.
 Supported fields: text, textarea, integer, checkbox, date, dateRange, select,
@@ -206,7 +225,6 @@ its hosting environment instead. See [Nuxt runtime config](https://nuxt.com/docs
 | Variable                    | When needed                      | Purpose / default                                                                        |
 | --------------------------- | -------------------------------- | ---------------------------------------------------------------------------------------- |
 | `NUXT_MAILGUN_API_KEY`      | Password emails                  | Mailgun API key, available only on the server.                                           |
-| `NUXT_EMAIL_FROM`           | Password emails                  | Sender address for password reset and change-confirmation emails.                        |
 | `NUXT_CMS_MAILGUN_DOMAIN`   | Password emails                  | Sending domain configured in Mailgun.                                                    |
 | `NUXT_CMS_MAILGUN_BASE_URL` | A different Mailgun API endpoint | Optional; defaults to `https://api.eu.mailgun.net`.                                      |
 | `NUXT_USER_NAME`            | Basic-auth API configuration     | Server-side API username. Must match `NUXT_PUBLIC_USER_NAME`.                            |
@@ -238,7 +256,8 @@ rotating it signs everyone out. It must never be a public variable.
 On Cloudflare, the CMS reads this secret from the request's environment binding,
 so it can be configured at runtime without including it in the build.
 
-The Mailgun key, sender and domain are required when using password emails.
+Password emails require the Mailgun key and domain along with the
+[sender stored in D1](#password-email-sender).
 Regular login and content editing do not need Mailgun configuration.
 
 Image preview URLs use `<NUXT_PUBLIC_IMAGE_BASE_URL>/cms-files/<filename>`.
@@ -260,7 +279,6 @@ NUXT_USER_PASS=site-api-password
 NUXT_CMS_SESSION_PASSWORD=replace-with-a-random-secret-of-at-least-32-characters
 # Required when using password emails:
 NUXT_MAILGUN_API_KEY=your-mailgun-api-key
-NUXT_EMAIL_FROM=CMS <cms@example.com>
 NUXT_CMS_MAILGUN_DOMAIN=mg.example.com
 # Optional override; this is already the default:
 NUXT_CMS_MAILGUN_BASE_URL=https://api.eu.mailgun.net
