@@ -120,10 +120,11 @@ For example, with SQL column names `id` and `email_from`:
 INSERT INTO settings (id, email_from) VALUES (1, 'CMS <cms@example.com>');
 ```
 
-Use the site's existing sender address. Keep settings out of `static_content`
-and omit it from `cmsTables` to keep it server-only. Password emails always
-go to the account's stored address. Site-specific forms may still need their
-own environment variables.
+Use the site's existing sender address. Keep settings out of `static_content`.
+Omit `settings` from `cmsTables` to keep it server-only, or enable editing
+as a [single-row table](#single-row-tables). Password emails always go to
+the account's stored address. Site-specific forms may still need their own
+environment variables.
 
 ### Editable tables
 
@@ -140,6 +141,22 @@ To keep an existing config path, set
 `cms: { config: "./server/db/cmsConfig.ts" }`. That file must also export `schema`.
 The module reserves `/admin` and `/cms/*`; remove local copies of those routes.
 The admin uses its own layout and sends `noindex, nofollow`.
+
+### Single-row tables
+
+Set `singleRow: true` on a list in the site's `server/cms.config.ts` when
+editors should maintain a single record, for example:
+
+```ts
+export const cmsTables = [
+  { id: "settings", name: "Settings", viewMode: "list", singleRow: true },
+];
+```
+
+Configure `fieldsConfig` as for any editable list. Editors can add the first
+row when the table is empty. Once a row exists, the admin hides Add, Delete,
+sorting and drag handles. Save and Cancel still work. This option only affects
+the editor. Enforce row limits and deletion rules in the site's database.
 
 ## Statistics (optional)
 

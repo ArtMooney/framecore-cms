@@ -1,6 +1,6 @@
 <template>
   <div class="col-span-2 flex justify-end gap-2">
-    <div class="flex items-center gap-2">
+    <div v-if="!cmsStore.isSingleRow" class="flex items-center gap-2">
       <div
         v-if="
           ((cmsStore.showItem !== index || !cmsStore.editingNewItem) &&

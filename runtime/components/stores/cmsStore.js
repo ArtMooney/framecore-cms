@@ -12,6 +12,7 @@ export const useCmsStore = defineStore("framecore-cms:content", {
     staticContentTypes: {},
     configLoaded: false,
     items: [],
+    rowsLoaded: false,
     itemCopy: null,
     schema: [],
     tableId: "",
@@ -36,6 +37,13 @@ export const useCmsStore = defineStore("framecore-cms:content", {
   }),
 
   getters: {
+    isSingleRow() {
+      return (
+        this.tables.find((table) => table.id === this.tableId)?.singleRow ===
+        true
+      );
+    },
+
     hasItems() {
       return this.items.length > 0;
     },
@@ -133,6 +141,7 @@ export const useCmsStore = defineStore("framecore-cms:content", {
     async loadFields() {
       this.schema = [];
       this.items = [];
+      this.rowsLoaded = false;
       this.formRefs = {};
       this.itemOpen = false;
       this.errorMessage = "";
@@ -161,6 +170,7 @@ export const useCmsStore = defineStore("framecore-cms:content", {
     },
 
     async loadRows(sortOrder, fieldName) {
+      this.rowsLoaded = false;
       if (!this.hasSchema) return;
 
       this.errorMessage = "";
@@ -175,6 +185,7 @@ export const useCmsStore = defineStore("framecore-cms:content", {
             sort_order: sortOrder,
           },
         });
+        this.rowsLoaded = true;
         return true;
       } catch (err) {
         this.reportError(err);

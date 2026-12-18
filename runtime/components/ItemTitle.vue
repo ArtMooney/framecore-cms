@@ -9,6 +9,7 @@ import IconIonChevronDown from "./icons/IconIonChevronDown.vue";
   <div class="col-span-2 flex cursor-pointer justify-between">
     <div class="flex items-center gap-4">
       <IconFa7SolidGridVertical
+        v-if="!cmsStore.isSingleRow"
         class="dragdrop-handle h-5 min-h-5 w-5 min-w-5 shrink-0 cursor-grabbing text-white"
       ></IconFa7SolidGridVertical>
 

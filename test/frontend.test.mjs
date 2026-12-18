@@ -221,6 +221,79 @@ test("CMS metadata loads once using cookies without sending admin credentials", 
   assert.equal(store.loadingFlag, false);
 });
 
+async function renderControls(name, props = {}) {
+  const options = await componentOptions(name);
+  const url = new URL(`../runtime/components/${name}.vue`, import.meta.url);
+  const { descriptor } = parse(await readFile(url, "utf8"));
+  const app = createSSRApp(
+    { ...options, render: compile(descriptor.template.content) },
+    props,
+  );
+  app.use(fixture.pinia);
+  return renderToString(app);
+}
+
+test("single-row lists keep editing controls and hide add, delete and sorting", async () => {
+  fixture.tables.push({ id: "profile", viewMode: "list", singleRow: true });
+  fixture.fields = [{ name: "title", type: "text" }];
+  fixture.rows = [{ id: 1, title: "Profile" }];
+  const store = useCmsStore();
+  await store.loadTables();
+  const selector = bindMethods(await componentOptions("TableList"), {
+    cmsStore: store,
+    tableIndex: 1,
+  });
+  await selector.loadSchema();
+  store.itemOpen = true;
+  const buttons = () =>
+    renderControls("ItemTitleButtons", { item: store.items[0], index: 0 });
+  for (const adminMode of [false, true]) {
+    store.adminMode = adminMode;
+    assert.doesNotMatch(await renderControls("AddRemoveItems"), /Add|Sort/);
+    const html = await buttons();
+    assert.doesNotMatch(html, /Delete/);
+    assert.match(html, /Save/);
+    assert.match(html, /Cancel/);
+  }
+
+  store.adminMode = false;
+  selector.tableIndex = 0;
+  await selector.loadSchema();
+  const toolbar = await renderControls("AddRemoveItems");
+  assert.match(toolbar, /Add new item/);
+  assert.match(toolbar, /Sort list by date/);
+  assert.match(await buttons(), /Delete/);
+});
+
+test("single-row lists allow the first item only after a successful empty load", async () => {
+  fixture.tables[0].singleRow = true;
+  fixture.fields = [{ name: "title", type: "text" }];
+  const store = useCmsStore();
+  await store.loadTables();
+  store.tableId = "products";
+  store.viewMode = "list";
+  await store.loadFields();
+  const toolbar = () => renderControls("AddRemoveItems");
+  assert.doesNotMatch(await toolbar(), /Add new item/);
+  await store.loadRows("asc", "sortOrder");
+  assert.match(await toolbar(), /Add new item/);
+  assert.doesNotMatch(await toolbar(), /Sort list by date/);
+  const add = bindMethods(await componentOptions("AddRemoveItems"), {
+    cmsStore: store,
+    $router: { push() {} },
+  });
+  add.addItem();
+  assert.doesNotMatch(await toolbar(), /Add new item/);
+  store.cancelItem(0);
+  assert.match(await toolbar(), /Add new item/);
+
+  fixture.respond = () => {
+    throw new Error("Cannot load rows");
+  };
+  await store.loadRows("asc", "sortOrder");
+  assert.doesNotMatch(await toolbar(), /Add new item/);
+});
+
 test("statistics tables only appear when the site opts in with graph configuration", async () => {
   const articles = { id: "articles", name: "Articles", viewMode: "list" };
   const sales = { id: "sales", name: "Sales", viewMode: "graph" };

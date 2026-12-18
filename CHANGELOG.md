@@ -5,6 +5,14 @@ integration instructions.
 
 ## Unreleased
 
+## 0.3.5 - 2026-12-18
+
+### Added
+
+- Set `singleRow: true` on a CMS list to let editors create and edit a single
+  row. Once the row exists, the editor hides Add, Delete, sorting and drag
+  handles.
+
 ## 0.3.4 - 2026-12-18
 
 ### Changed

@@ -1,12 +1,9 @@
 <template>
   <div
-    v-if="
-      (cmsStore.viewMode !== 'graph' && !cmsStore.selectedTableIsStatic) ||
-      cmsStore.adminMode
-    "
+    v-if="showControls"
     class="mx-auto my-12 flex max-w-3xl flex-wrap justify-center gap-4 text-center text-base select-none"
   >
-    <div>Add, edit or remove content below</div>
+    <div v-if="!cmsStore.isSingleRow">Add, edit or remove content below</div>
 
     <div class="flex w-full justify-between">
       <div
@@ -16,7 +13,7 @@
         + Add new item
       </div>
 
-      <div class="relative flex text-sm">
+      <div v-if="!cmsStore.isSingleRow" class="relative flex text-sm">
         <div
           @click="showDateList = !showDateList"
           class="cursor-pointer rounded border border-white/25 bg-[#534d75] px-2 py-1 hover:bg-[#5f587f]"
@@ -70,6 +67,17 @@ export default {
   },
 
   computed: {
+    showControls() {
+      const store = this.cmsStore;
+      if (store.isSingleRow && (!store.rowsLoaded || store.hasItems)) {
+        return false;
+      }
+      return (
+        (store.viewMode !== "graph" && !store.selectedTableIsStatic) ||
+        store.adminMode
+      );
+    },
+
     getDateList() {
       return this.cmsStore.dateFields;
     },
