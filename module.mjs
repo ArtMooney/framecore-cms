@@ -69,8 +69,6 @@ export default defineNuxtModule({
 
     const config = nuxt.options.runtimeConfig;
     for (const key of [
-      "userName",
-      "userPass",
       "mailgunApiKey",
       "devMailTo",
       "cmsMailgunDomain",
@@ -79,9 +77,7 @@ export default defineNuxtModule({
       config[key] ??= "";
     }
     config.cmsMailgunBaseUrl ??= "https://api.eu.mailgun.net";
-    for (const key of ["userName", "userPass", "imageBaseUrl"]) {
-      config.public[key] ??= "";
-    }
+    config.public.imageBaseUrl ??= "";
 
     extendPages((pages) => {
       if (pages.some((page) => page.path === "/admin")) {

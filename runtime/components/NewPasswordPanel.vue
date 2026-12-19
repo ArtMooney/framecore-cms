@@ -59,9 +59,7 @@
 
 <script>
 import { requiredFields } from "../utils/requiredFields.js";
-import { $fetch } from "ofetch";
-import { apiErrorMessage } from "../utils/cmsApi.js";
-import { useRuntimeConfig } from "#imports";
+import { apiErrorMessage, cmsRequest } from "../utils/cmsApi.js";
 export default {
   name: "NewPasswordPanel",
 
@@ -74,11 +72,7 @@ export default {
   },
 
   data() {
-    const config = useRuntimeConfig();
-
     return {
-      userName: config.public.userName,
-      userPass: config.public.userPass,
       inputPasswordOne: "",
       inputPasswordTwo: "",
       showStatusMessage: false,
@@ -106,16 +100,12 @@ export default {
         this.buttonText = event.target.dataset.wait;
 
         try {
-          await $fetch("/cms/new-password", {
+          await cmsRequest("/cms/new-password", {
             method: "POST",
-            headers: {
-              Authorization:
-                "Basic " + btoa(this.userName + ":" + this.userPass),
-            },
-            body: JSON.stringify({
+            body: {
               password: this.inputPasswordOne,
               validation: this.validation,
-            }),
+            },
           });
 
           this.statusMessage = "Your password has been successfully changed.";

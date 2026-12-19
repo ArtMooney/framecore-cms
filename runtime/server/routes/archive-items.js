@@ -1,28 +1,13 @@
 import { cmsTables, schema } from "#framecore-cms/config";
-import {
-  createError,
-  defineEventHandler,
-  getRequestHeaders,
-  readBody,
-  useRuntimeConfig,
-} from "nuxt/server";
+import { createError, defineEventHandler, readBody } from "nuxt/server";
 import { and, eq, getTableColumns, is, or, SQL, sql } from "drizzle-orm";
 import { useDrizzle } from "../db.js";
 import { checkAuthentication } from "./utils/check-authentication.js";
-import { checkLogin } from "./utils/check-login.js";
 import { requirePost } from "./utils/request.js";
 
 export default defineEventHandler(async (event) => {
   requirePost(event);
-  const config = useRuntimeConfig();
-  if (
-    !(await checkLogin(
-      getRequestHeaders(event),
-      config.userName,
-      config.userPass,
-    )) ||
-    !(await checkAuthentication(event))
-  ) {
+  if (!(await checkAuthentication(event))) {
     throw createError({ statusCode: 401, statusMessage: "Unauthorized" });
   }
 

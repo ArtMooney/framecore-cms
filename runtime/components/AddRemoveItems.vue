@@ -48,7 +48,6 @@
 </template>
 
 <script>
-import { useRuntimeConfig } from "#imports";
 import { useLoginStore } from "./stores/loginStore.js";
 import { useCmsStore } from "./stores/cmsStore.js";
 
@@ -56,11 +55,7 @@ export default {
   name: "AddRemoveItems",
 
   data() {
-    const config = useRuntimeConfig();
-
     return {
-      userName: config.public.userName,
-      userPass: config.public.userPass,
       showDateList: false,
       order: "desc",
     };

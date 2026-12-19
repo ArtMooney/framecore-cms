@@ -1,26 +1,8 @@
 import { graphConfig, staticContentTypes } from "#framecore-cms/config";
-import {
-  defineEventHandler,
-  createError,
-  getRequestHeaders,
-  readBody,
-  useRuntimeConfig,
-} from "nuxt/server";
-import { checkLogin } from "./utils/check-login.js";
+import { defineEventHandler, createError } from "nuxt/server";
 import { checkAuthentication } from "./utils/check-authentication.js";
 
 export default defineEventHandler(async (event) => {
-  const config = useRuntimeConfig();
-  const headers = getRequestHeaders(event);
-  const body = await readBody(event);
-
-  if (!(await checkLogin(headers, config.userName, config.userPass))) {
-    throw createError({
-      statusCode: 401,
-      statusMessage: "Unauthorized",
-    });
-  }
-
   if (!(await checkAuthentication(event))) {
     throw createError({
       statusCode: 401,

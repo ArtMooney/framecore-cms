@@ -37,20 +37,15 @@ import CmsResetPasswordPanel from "./ResetPasswordPanel.vue";
 </template>
 
 <script>
-import { $fetch } from "ofetch";
-import { useRuntimeConfig } from "#imports";
+import { cmsRequest } from "../utils/cmsApi.js";
 import { useLoginStore } from "./stores/loginStore.js";
 
 export default {
   name: "Login",
 
   data() {
-    const config = useRuntimeConfig();
-
     return {
       panel: "login",
-      userName: config.public.userName,
-      userPass: config.public.userPass,
       validationCode: "",
       showStatusMessage: false,
       statusMessage: "Couldn't validate your code, rerouted to the login page.",
@@ -79,15 +74,11 @@ export default {
           this.panel = "loading";
 
           try {
-            const res = await $fetch("/cms/validate", {
+            await cmsRequest("/cms/validate", {
               method: "POST",
-              headers: {
-                Authorization:
-                  "Basic " + btoa(this.userName + ":" + this.userPass),
-              },
-              body: JSON.stringify({
+              body: {
                 validation: varCheck[1],
-              }),
+              },
             });
 
             isPasswordSwitch = true;

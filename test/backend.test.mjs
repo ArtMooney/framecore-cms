@@ -54,8 +54,6 @@ const fixture = {
   graphConfig: { products: [{ type: "bar", labelField: "name" }] },
   staticContentTypes: { "Product page": { header: { image: "fileImg" } } },
   runtimeConfig: {
-    userName: "public-site",
-    userPass: "public-key",
     cmsSessionPassword: "test-session-secret-with-at-least-32-characters",
     cmsMailgunDomain: "mg.example.test",
     cmsMailgunBaseUrl: "https://api.mailgun.test/",
@@ -160,6 +158,7 @@ before(async () => {
     "save-sort-order",
     "save-item",
     "delete-item",
+    "archive-items",
     "static",
     "login",
     "session",
@@ -185,7 +184,6 @@ async function request(
   name,
   body,
   {
-    authorized = true,
     cookie = adminCookie,
     headers = {},
     method = body === undefined ? "GET" : "POST",
@@ -206,9 +204,6 @@ async function request(
     new Request(`${origin}/cms/${name}`, {
       method,
       headers: {
-        ...(authorized
-          ? { Authorization: `Basic ${btoa("public-site:public-key")}` }
-          : {}),
         ...(cookie ? { Cookie: cookie } : {}),
         ...(body === undefined ? {} : { "Content-Type": "application/json" }),
         ...headers,
@@ -254,10 +249,30 @@ test("metadata uses host configuration and requires the server session", async (
     (await request("config", credentials, { cookie: "" })).status,
     401,
   );
-  assert.equal(
-    (await request("config", {}, { authorized: false })).status,
-    401,
-  );
+});
+
+test("protected routes reject requests without a session even with a legacy Basic header", async () => {
+  for (const name of [
+    "config",
+    "tables",
+    "fields",
+    "rows",
+    "add-item",
+    "add-items",
+    "save-item",
+    "save-sort-order",
+    "delete-item",
+    "delete-items",
+    "archive-items",
+  ]) {
+    for (const headers of [
+      {},
+      { Authorization: "Basic " + btoa("site:public-key") },
+    ]) {
+      const result = await request(name, {}, { cookie: "", headers });
+      assert.equal(result.status, 401, name);
+    }
+  }
 });
 
 test("CRUD and sorting work with a host table outside the original site schema", async () => {
@@ -304,16 +319,11 @@ test("CRUD and sorting work with a host table outside the original site schema",
   assert.equal((await request("rows", { table_id: "settings" })).status, 400);
 });
 
-test("public static content and login retain their existing API contracts", async () => {
-  const content = await request("static");
+test("static content and login work without a session or Basic header", async () => {
+  const content = await request("static", undefined, { cookie: "" });
   assert.equal(content.status, 200);
   assert.deepEqual(content.body[0].content, { title: "Welcome" });
-  assert.equal(
-    (await request("static", undefined, { authorized: false, cookie: "" }))
-      .status,
-    401,
-  );
-  assert.deepEqual((await request("login", credentials)).body, {
+  assert.deepEqual((await request("login", credentials, { cookie: "" })).body, {
     success: true,
     data: { message: "Logged in successfully" },
   });
@@ -515,10 +525,7 @@ test("login creates a private cookie and restores authentication without browser
   assert.ok(!cookie.includes(credentials.password));
   assert.ok(!cookie.includes(credentials.email));
 
-  const restored = await request("session", undefined, {
-    cookie,
-    authorized: false,
-  });
+  const restored = await request("session", undefined, { cookie });
   assert.deepEqual(restored.body, { authenticated: true });
   assert.equal((await request("tables", {}, { cookie })).status, 200);
   assert.equal(
@@ -551,10 +558,6 @@ test("login matches an exact email address, preserving case-insensitive sign-in"
   assert.equal(
     (await request("login", { email: [], password: "password" })).status,
     400,
-  );
-  assert.equal(
-    (await request("login", credentials, { authorized: false })).status,
-    401,
   );
 });
 

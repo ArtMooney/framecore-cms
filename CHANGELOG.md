@@ -5,6 +5,18 @@ integration instructions.
 
 ## Unreleased
 
+## 0.4.0 - 2026-12-19
+
+### Changed
+
+- Removed HTTP Basic authentication from the CMS client and API. The module
+  no longer registers or uses the four shared username and password settings.
+  Sites can stop sending the Basic header to `/cms/*`. Check the site's own
+  APIs for dependencies before retiring any credentials.
+- `GET /cms/static` returns all static content publicly. Admin operations still
+  require a valid CMS session. Password reset requests, token validation and
+  password changes now use the same origin and POST checks as login.
+
 ## 0.3.6 - 2026-12-18
 
 ### Added

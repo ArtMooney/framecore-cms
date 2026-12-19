@@ -2,35 +2,24 @@ import { schema } from "#framecore-cms/config";
 import {
   defineEventHandler,
   createError,
-  getRequestHeaders,
   readBody,
   useRuntimeConfig,
 } from "nuxt/server";
-import { checkLogin } from "./utils/check-login.js";
 import { getEmailFrom } from "./utils/email-from.js";
 import { hashPassword } from "./utils/password.js";
 import { isValidResetToken } from "./utils/reset-token.js";
 import { sendEmail } from "./utils/send-email.js";
 import { messageNewPassword } from "./content/message-new-password.js";
+import { requirePost } from "./utils/request.js";
 import { useDrizzle } from "../db.js";
 import { and, eq } from "drizzle-orm";
 
 const { users } = schema;
 
 export default defineEventHandler(async (event) => {
-  if (event.req.method !== "POST") {
-    throw createError({ statusCode: 405, statusMessage: "Method Not Allowed" });
-  }
+  requirePost(event);
   const config = useRuntimeConfig();
-  const headers = getRequestHeaders(event);
   const body = await readBody(event);
-
-  if (!(await checkLogin(headers, config.userName, config.userPass))) {
-    throw createError({
-      statusCode: 401,
-      statusMessage: "Unauthorized",
-    });
-  }
 
   if (
     typeof body?.password !== "string" ||

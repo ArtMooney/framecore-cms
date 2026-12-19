@@ -1,16 +1,9 @@
 import { $fetch } from "ofetch";
-import { useRuntimeConfig } from "#imports";
 
 export function cmsRequest(url, options = {}) {
-  const config = useRuntimeConfig();
   return $fetch(url, {
     ...options,
     credentials: "same-origin",
-    headers: {
-      Authorization:
-        "Basic " + btoa(config.public.userName + ":" + config.public.userPass),
-      ...options.headers,
-    },
   });
 }
 

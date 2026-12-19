@@ -20,7 +20,7 @@ command in the consuming site's directory.
 created and pushed:
 
 ```sh
-npm install "github:ArtMooney/framecore-cms#v0.2.0"
+npm install "github:ArtMooney/framecore-cms#0.4.0"
 ```
 
 The site can then be built without a local CMS checkout. To update later, run
@@ -239,32 +239,25 @@ its hosting environment instead. See [Nuxt runtime config](https://nuxt.com/docs
 
 **Server-side variables**
 
-| Variable                    | When needed                      | Purpose / default                                                                        |
-| --------------------------- | -------------------------------- | ---------------------------------------------------------------------------------------- |
-| `NUXT_MAILGUN_API_KEY`      | Password emails                  | Mailgun API key, available only on the server.                                           |
+| Variable                    | When needed                      | Purpose / default                                                                         |
+| --------------------------- | -------------------------------- | ----------------------------------------------------------------------------------------- |
+| `NUXT_MAILGUN_API_KEY`      | Password emails                  | Mailgun API key, available only on the server.                                            |
 | `NUXT_DEV_MAIL_TO`          | Isolated testing                 | Redirect all password emails and replies to one private inbox. Leave unset in production. |
-| `NUXT_CMS_MAILGUN_DOMAIN`   | Password emails                  | Sending domain configured in Mailgun.                                                    |
-| `NUXT_CMS_MAILGUN_BASE_URL` | A different Mailgun API endpoint | Optional; defaults to `https://api.eu.mailgun.net`.                                      |
-| `NUXT_USER_NAME`            | Basic-auth API configuration     | Server-side API username. Must match `NUXT_PUBLIC_USER_NAME`.                            |
-| `NUXT_USER_PASS`            | Basic-auth API configuration     | Server-side API password. Must match `NUXT_PUBLIC_USER_PASS`.                            |
-| `NUXT_CMS_SESSION_PASSWORD` | Admin login                      | Random server-only secret of at least 32 characters used to encrypt CMS session cookies. |
+| `NUXT_CMS_MAILGUN_DOMAIN`   | Password emails                  | Sending domain configured in Mailgun.                                                     |
+| `NUXT_CMS_MAILGUN_BASE_URL` | A different Mailgun API endpoint | Optional; defaults to `https://api.eu.mailgun.net`.                                       |
+| `NUXT_CMS_SESSION_PASSWORD` | Admin login                      | Random server-only secret of at least 32 characters used to encrypt CMS session cookies.  |
 
 **Public variables**
 
 | Variable                     | When needed                       | Purpose / default                                                    |
 | ---------------------------- | --------------------------------- | -------------------------------------------------------------------- |
-| `NUXT_PUBLIC_USER_NAME`      | Basic-auth API configuration      | Username sent by the browser with CMS API requests.                  |
-| `NUXT_PUBLIC_USER_PASS`      | Basic-auth API configuration      | Password sent by the browser with CMS API requests.                  |
 | `NUXT_PUBLIC_IMAGE_BASE_URL` | Images served from another origin | Base URL used for CMS image previews. Defaults to the site's origin. |
 
 A nonempty `NUXT_DEV_MAIL_TO` receives password reset links and password change
 notifications for every account. Use it only in an isolated test environment
 with a private inbox. An empty value keeps normal delivery.
 
-Set all four Basic-auth variables, with matching server/browser values. They
-are visible to visitors through the public pair and are not an admin secret.
-Admin login separately checks an account in the site's `users` table; admin
-email addresses and passwords are not configured through these variables.
+Admin login checks the email address and password against the site's `users` table.
 The administrator password is sent only when logging in. The CMS then uses an
 encrypted HttpOnly cookie, scoped to `/cms`, with a server-enforced 30-day
 lifetime. JavaScript cannot read this cookie. Password changes invalidate the
@@ -294,9 +287,6 @@ files are unchanged; the CMS adds no required image dependency or provider.
 Example for the **site's** `.env`, using placeholder values:
 
 ```dotenv
-# Server-side API values.
-NUXT_USER_NAME=site-api-user
-NUXT_USER_PASS=site-api-password
 # Required for admin login; replace with a generated secret, never commit it:
 NUXT_CMS_SESSION_PASSWORD=replace-with-a-random-secret-of-at-least-32-characters
 # Required when using password emails:
@@ -305,17 +295,22 @@ NUXT_CMS_MAILGUN_DOMAIN=mg.example.com
 # Optional override; this is already the default:
 NUXT_CMS_MAILGUN_BASE_URL=https://api.eu.mailgun.net
 
-# Public API values must match the server-side pair.
-NUXT_PUBLIC_USER_NAME=site-api-user
-NUXT_PUBLIC_USER_PASS=site-api-password
 # Optional: image preview origin.
 NUXT_PUBLIC_IMAGE_BASE_URL=https://files.example.com
 ```
 
-Existing sites such as Boråssajten explicitly map `NUXT_USERNAME`,
-`NUXT_USERPASS`, `NUXT_PUBLIC_USERNAME` and `NUXT_PUBLIC_USERPASS` in their
-`nuxt.config.ts`. Keep those mappings when retaining the legacy names; new
-sites can use the standard underscore-separated names above.
+### Upgrading to 0.4.0
+
+CMS requests no longer need an HTTP Basic header. Older clients may still send
+one. The CMS ignores it. The module no longer registers `userName`, `userPass`
+or their `public` equivalents in Nuxt runtime config. If the site's own APIs
+still use these settings, declare them in the site's `nuxt.config.ts` and keep
+their environment variables until those APIs have been migrated.
+
+`GET /cms/static` is public and returns every row of `static_content`. Keep
+private data in separate tables. Admin operations still require the session
+cookie and `NUXT_CMS_SESSION_PASSWORD`. Password reset, validation and password
+change requests must use POST from the site's own origin.
 
 ### Upgrading from password persistence
 
@@ -327,10 +322,9 @@ is removed automatically. The CMS no longer installs `pinia-plugin-persistedstat
 
 The CMS UI handles the new protocol itself. Custom clients of protected `/cms/*`
 endpoints must log in through `POST /cms/login` and keep the returned session
-cookie instead of sending administrator credentials with each request. Keep the
-existing Basic-auth header. `GET /cms/session` checks the session and
+cookie instead of sending administrator credentials with each request. `GET /cms/session` checks the session and
 `POST /cms/logout` clears its cookie. These requests must use the site's own
-origin. The public site's `/cms/static` API keeps its existing Basic-auth contract.
+origin.
 
 Password reset links now expire after 30 minutes and work once. Outstanding
 links issued by older CMS versions must be requested again. The CMS generates
@@ -400,7 +394,7 @@ and actual release date, then keep `Unreleased` for upcoming changes.
 
 All shared code lives in this repository. Bump `package.json`, run the tests
 and verify the consuming sites, then commit and tag the release. Consumers can install
-`github:ArtMooney/framecore-cms#v0.2.0` once that tag has been pushed. Pin a tag
+`github:ArtMooney/framecore-cms#0.4.0` once that tag has been pushed. Pin a tag
 or commit for deployed sites. Each site updates the dependency and redeploys
 when it wants the new version. There is no npm publication requirement.
 

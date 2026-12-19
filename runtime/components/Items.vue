@@ -112,7 +112,6 @@ import { VueDraggableNext } from "vue-draggable-next";
 </template>
 
 <script>
-import { useRuntimeConfig } from "#imports";
 import { useLoginStore } from "./stores/loginStore.js";
 import { useCmsStore } from "./stores/cmsStore.js";
 
@@ -120,11 +119,7 @@ export default {
   name: "CmsItems",
 
   data() {
-    const config = useRuntimeConfig();
-
     return {
-      userName: config.public.userName,
-      userPass: config.public.userPass,
       dragDelay: 0,
       dragVibration: 100,
       inputErrorIndex: [],

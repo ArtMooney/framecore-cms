@@ -26,7 +26,6 @@ const fixture = {
     }),
   },
   cmsTables: [{ id: "bookings" }, { id: "archive", backupRef: "bookings" }],
-  runtimeConfig: { userName: "site", userPass: "public-key" },
   batchCalls: 0,
   beforeBatch: null,
 };
@@ -35,8 +34,6 @@ const fixtureSource = `const fixture = globalThis[Symbol.for("framecore-cms.arch
 const sources = {
   "#framecore-cms/config": `${fixtureSource}
     export const { schema, cmsTables } = fixture;`,
-  "nuxt/internal/server-runtime-config": `${fixtureSource}
-    export const useRuntimeConfig = () => fixture.runtimeConfig;`,
 };
 const hooks = registerHooks({
   resolve(specifier, context, nextResolve) {
@@ -135,7 +132,7 @@ function addBooking(id, title, date = expiredDate) {
 function rows(table) {
   return sqlite.prepare(`SELECT * FROM ${table}`).all();
 }
-async function request(body = { table_id: "archive" }, basicAuth = true) {
+async function request(body = { table_id: "archive" }) {
   const app = new H3({ silent: true });
   app.all("/**", (event) => {
     event.context.cloudflare = { env: { DB: d1 } };
@@ -146,9 +143,6 @@ async function request(body = { table_id: "archive" }, basicAuth = true) {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        ...(basicAuth
-          ? { Authorization: `Basic ${btoa("site:public-key")}` }
-          : {}),
       },
       body: JSON.stringify(body),
     }),
@@ -259,7 +253,6 @@ test("a booking rescheduled before the transaction stays in its source table", a
 
 test("archive requires authentication and an allowlisted archive target", async () => {
   addBooking(1, "Expired");
-  assert.equal((await request({ table_id: "archive" }, false)).status, 401);
   fixture.authenticated = false;
   assert.equal((await request()).status, 401);
   fixture.authenticated = true;

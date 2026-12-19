@@ -60,8 +60,6 @@ beforeEach(() => {
     pinia,
     runtimeConfig: {
       public: {
-        userName: "site",
-        userPass: "public-key",
         imageBaseUrl: "https://files.example.test/",
       },
     },
@@ -205,10 +203,7 @@ test("CMS metadata loads once using cookies without sending admin credentials", 
   );
   for (const { options } of fixture.requests) {
     assert.equal(options.method, "POST");
-    assert.equal(
-      options.headers.Authorization,
-      `Basic ${btoa("site:public-key")}`,
-    );
+    assert.equal(new Headers(options.headers).has("authorization"), false);
     assert.deepEqual(options.body, {});
     assert.equal(options.credentials, "same-origin");
   }
@@ -705,6 +700,10 @@ test("login keeps credentials out of state and restores the server session on re
     fixture.requests.map(({ url }) => url),
     ["/cms/login", "/cms/session", "/cms/logout"],
   );
+  for (const { options } of fixture.requests) {
+    assert.equal(new Headers(options.headers).has("authorization"), false);
+    assert.equal(options.credentials, "same-origin");
+  }
 });
 
 test("failed logout does not claim the server session ended", async () => {

@@ -29,8 +29,6 @@ const fixture = {
     }),
   },
   runtimeConfig: {
-    userName: "public-site",
-    userPass: "public-key",
     cmsMailgunDomain: "mg.example.test",
     cmsMailgunBaseUrl: "https://api.mailgun.test/",
     mailgunApiKey: "test-key",
@@ -130,7 +128,6 @@ async function request(
   body,
   {
     method = "POST",
-    authorized = true,
     origin = "https://site.example.test",
     cloudflareUrl,
     headers = {},
@@ -148,9 +145,6 @@ async function request(
     new Request(`${origin}/cms/${name}`, {
       method,
       headers: {
-        ...(authorized
-          ? { Authorization: `Basic ${btoa("public-site:public-key")}` }
-          : {}),
         ...(body === undefined ? {} : { "Content-Type": "application/json" }),
         ...headers,
       },
@@ -164,13 +158,18 @@ function storeToken(token) {
   sqlite.prepare("UPDATE admin_accounts SET reset_id = ?").run(token);
 }
 
-test("reset endpoints require POST, Basic authorization and string input", async () => {
+test("reset endpoints require same-origin POST and string input", async () => {
   for (const name of Object.keys(routes)) {
     assert.equal(
       (await request(name, undefined, { method: "GET" })).status,
       405,
     );
-    assert.equal((await request(name, {}, { authorized: false })).status, 401);
+    for (const headers of [
+      { Origin: "https://other.example.test" },
+      { "Sec-Fetch-Site": "cross-site" },
+    ]) {
+      assert.equal((await request(name, {}, { headers })).status, 403, name);
+    }
     assert.equal((await request(name, {})).status, 400);
   }
   assert.equal((await request("reset", { email: [] })).status, 400);
