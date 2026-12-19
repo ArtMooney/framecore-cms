@@ -6,19 +6,12 @@ import {
   useSession,
 } from "nuxt/server";
 import { getCmsRequestURL } from "./request.js";
+import { sha256 } from "./sha256.js";
+
+export const passwordVersion = sha256;
 
 const SESSION_NAME = "framecore-cms-session";
 export const SESSION_MAX_AGE = 60 * 60 * 24 * 30;
-
-export async function passwordVersion(passwordHash) {
-  const digest = await crypto.subtle.digest(
-    "SHA-256",
-    new TextEncoder().encode(passwordHash),
-  );
-  return Array.from(new Uint8Array(digest), (byte) =>
-    byte.toString(16).padStart(2, "0"),
-  ).join("");
-}
 
 export async function getCmsSession(event) {
   event.res.headers.set("Cache-Control", "no-store");

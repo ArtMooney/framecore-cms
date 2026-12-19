@@ -12,11 +12,14 @@ import { createResetToken } from "./utils/reset-token.js";
 import { getCmsRequestURL, requirePost } from "./utils/request.js";
 import { useDrizzle } from "../db.js";
 import { eq, sql } from "drizzle-orm";
+import { limitAuthIp, reserveResetMail } from "./utils/auth-limits.js";
 
 const { users } = schema;
 
 export default defineEventHandler(async (event) => {
   requirePost(event);
+  const db = useDrizzle(event.context.cloudflare.env.DB);
+  await limitAuthIp(event, db, "reset");
   const config = useRuntimeConfig();
   const body = await readBody(event);
 
@@ -27,7 +30,6 @@ export default defineEventHandler(async (event) => {
     });
   }
 
-  const db = useDrizzle(event.context.cloudflare.env.DB);
   // Check mail configuration before changing reset tokens for any account.
   getDevMailTo(config);
   const emailFrom = await getEmailFrom(db);
@@ -36,9 +38,8 @@ export default defineEventHandler(async (event) => {
     .from(users)
     .where(eq(sql`lower(${users.email})`, body.email.trim().toLowerCase()));
 
-  if (user.length === 0) {
-    return "ok"; // User not found, return same as if ok is a security measure
-  }
+  // A suppressed request must neither reveal the account nor replace a valid link.
+  if (!user.length || !(await reserveResetMail(db, user[0].id))) return "ok";
 
   const resetId = createResetToken();
 

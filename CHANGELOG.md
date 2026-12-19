@@ -5,6 +5,22 @@ integration instructions.
 
 ## Unreleased
 
+## 0.5.0 - 2026-12-19
+
+### Added
+
+- CMS login allows 10 requests per minute per IP. Five failed attempts per
+  account in 15 minutes start a 30-second delay that doubles up to 5 minutes.
+- Password reset allows 5 requests per minute per IP. Each account can receive
+  one reset email every 2 minutes and up to 3 per hour. Additional requests
+  leave the current link valid.
+
+### Upgrade
+
+- Add the private `schema.cmsAuthAttempts` table in the consuming site and
+  [migrate D1 before deployment](./README.md#authentication-limits-and-upgrade-to-050).
+  Login and reset share limits across Workers using that database.
+
 ## 0.4.0 - 2026-12-19
 
 ### Changed

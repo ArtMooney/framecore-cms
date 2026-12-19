@@ -13,6 +13,7 @@ import { messageNewPassword } from "./content/message-new-password.js";
 import { requirePost } from "./utils/request.js";
 import { useDrizzle } from "../db.js";
 import { and, eq } from "drizzle-orm";
+import { clearLoginAttempts } from "./utils/auth-limits.js";
 
 const { users } = schema;
 
@@ -74,6 +75,14 @@ export default defineEventHandler(async (event) => {
       statusCode: 404,
       statusMessage: "Invalid validation code",
     });
+  }
+
+  // The new password is already saved. Cleanup failure must not report a
+  // failed password change or prevent the notification.
+  try {
+    await clearLoginAttempts(db, user[0].email);
+  } catch {
+    console.error("framecore-cms: could not clear login attempts");
   }
 
   try {

@@ -20,7 +20,7 @@ command in the consuming site's directory.
 created and pushed:
 
 ```sh
-npm install "github:ArtMooney/framecore-cms#0.4.0"
+npm install "github:ArtMooney/framecore-cms#0.5.0"
 ```
 
 The site can then be built without a local CMS checkout. To update later, run
@@ -107,6 +107,61 @@ and `resetId` fields. The `/cms/static` content endpoint expects
 JavaScript export/field names; each site chooses the SQL table and column names,
 constraints and extra fields. For example, `users` may map to an
 `admin_accounts` SQL table. The CMS never creates or migrates these tables.
+
+### Authentication limits and upgrade to 0.5.0
+
+**Before deploying 0.5.0**, export `cmsAuthAttempts` from the site's schema,
+generate a migration and apply it once to each D1 database. Keep this table
+out of `cmsTables`. Login and password reset requests require this table.
+No additional secrets, bindings or scheduled tasks are needed.
+
+```ts
+// server/db/schema.ts — include index in the existing sqlite-core imports
+import { index, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
+
+export const cmsAuthAttempts = sqliteTable(
+  "cms_auth_attempts",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    bucket: text("bucket").notNull(),
+    expiresAt: integer("expires_at").notNull(),
+  },
+  (t) => [
+    index("cms_auth_bucket_expiry").on(t.bucket, t.expiresAt),
+    index("cms_auth_expiry").on(t.expiresAt),
+  ],
+);
+```
+
+The equivalent SQL for sites using hand-written migrations is:
+
+```sql
+CREATE TABLE cms_auth_attempts (id INTEGER PRIMARY KEY AUTOINCREMENT, bucket TEXT NOT NULL, expires_at INTEGER NOT NULL);
+CREATE INDEX cms_auth_bucket_expiry ON cms_auth_attempts (bucket, expires_at);
+CREATE INDEX cms_auth_expiry ON cms_auth_attempts (expires_at);
+```
+
+| Request           | Rolling limit                                                                                                                                   |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /cms/login` | 10 requests per IP per minute                                                                                                                   |
+| Wrong passwords   | After 5 failures for the same trimmed, lowercased email in 15 minutes, wait 30 seconds. Each further failure doubles the delay up to 5 minutes. |
+| `POST /cms/reset` | 5 requests per IP per minute                                                                                                                    |
+| Reset emails      | One per account every 2 minutes and at most 3 per rolling hour, across IPs                                                                      |
+
+Requests over the IP limit or during a login delay return HTTP 429 with
+`Retry-After` in seconds. Blocked requests do not extend the delay. A successful
+login or password change clears the account's login failures. Recovery remains
+available during a login delay.
+
+The reset endpoint returns the same `ok` for unknown accounts and suppressed
+emails. Suppression leaves the latest link intact. A reservation counts even if
+the mail provider fails. The site should show a generic confirmation.
+
+The CMS reads `CF-Connecting-IP` from the original Cloudflare request. Without
+that header, clients share one fallback counter per endpoint. Sites and previews
+using the same D1 database share counters. Rows contain a sequence number, a
+hashed identifier and a millisecond expiry. Expired rows stop counting immediately
+and are cleaned up on subsequent login or reset requests.
 
 ### Password email sender
 
@@ -316,8 +371,8 @@ change requests must use POST from the site's own origin.
 
 Set `NUXT_CMS_SESSION_PASSWORD` in the site's local environment and its production
 and preview runtime secrets, update the pinned CMS dependency, then rebuild and
-deploy the site. No database migration or changes to `server/cms.config.ts` are
-needed. Existing administrators must log in again; the old persisted login cookie
+deploy the site. For 0.5.0, apply the authentication migration above first.
+Existing administrators must log in again. The old persisted login cookie
 is removed automatically. The CMS no longer installs `pinia-plugin-persistedstate`.
 
 The CMS UI handles the new protocol itself. Custom clients of protected `/cms/*`
@@ -394,7 +449,7 @@ and actual release date, then keep `Unreleased` for upcoming changes.
 
 All shared code lives in this repository. Bump `package.json`, run the tests
 and verify the consuming sites, then commit and tag the release. Consumers can install
-`github:ArtMooney/framecore-cms#0.4.0` once that tag has been pushed. Pin a tag
+`github:ArtMooney/framecore-cms#0.5.0` once that tag has been pushed. Pin a tag
 or commit for deployed sites. Each site updates the dependency and redeploys
 when it wants the new version. There is no npm publication requirement.
 

@@ -5,11 +5,18 @@ import { useDrizzle } from "../db.js";
 import { sql } from "drizzle-orm";
 import { startCmsSession } from "./utils/session.js";
 import { requirePost } from "./utils/request.js";
+import {
+  limitAuthIp,
+  reserveLogin,
+  clearLoginAttempts,
+} from "./utils/auth-limits.js";
 
 const { users } = schema;
 
 export default defineEventHandler(async (event) => {
   requirePost(event);
+  const db = useDrizzle(event.context.cloudflare.env.DB);
+  await limitAuthIp(event, db, "login");
   const body = await readBody(event);
 
   if (
@@ -24,7 +31,7 @@ export default defineEventHandler(async (event) => {
     });
   }
 
-  const db = useDrizzle(event.context.cloudflare.env.DB);
+  const slot = await reserveLogin(event, db, body.email);
   const user = await db
     .select()
     .from(users)
@@ -40,6 +47,7 @@ export default defineEventHandler(async (event) => {
     });
   }
 
+  await clearLoginAttempts(db, body.email, slot.id);
   await startCmsSession(event, user[0]);
 
   return {

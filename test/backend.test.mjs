@@ -1,13 +1,15 @@
+import { cmsAuthAttempts, installAttempts, clock } from "./auth-fixture.mjs";
 import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
 import { DatabaseSync } from "node:sqlite";
-import { after, before, test } from "node:test";
+import { after, before, beforeEach, test } from "node:test";
 import { H3 } from "h3";
 import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
 
 const fixtureKey = Symbol.for("framecore-cms.backend-test");
 const fixture = {
   schema: {
+    cmsAuthAttempts,
     settings: sqliteTable("site_settings", {
       id: integer("id").primaryKey(),
       emailFrom: text("email_from"),
@@ -130,6 +132,7 @@ const routes = {};
 let adminCookie;
 
 before(async () => {
+  installAttempts(sqlite);
   sqlite.exec(`
     CREATE TABLE site_settings (id INTEGER PRIMARY KEY, email_from TEXT);
     INSERT INTO site_settings VALUES (1, 'cms@example.test');
@@ -174,6 +177,8 @@ before(async () => {
   adminCookie = sessionCookie(login);
 });
 
+beforeEach(() => sqlite.exec("DELETE FROM auth_log"));
+
 after(() => {
   hooks.deregister();
   sqlite.close();
@@ -189,6 +194,7 @@ async function request(
     method = body === undefined ? "GET" : "POST",
     origin = "https://site.example.test",
     cloudflareUrl,
+    ip,
     env = {},
   } = {},
 ) {
@@ -196,7 +202,13 @@ async function request(
   app.all("/**", async (event) => {
     event.context.cloudflare = {
       env: { DB: d1, FILES: bucket, ...env },
-      ...(cloudflareUrl ? { request: new Request(cloudflareUrl) } : {}),
+      ...(cloudflareUrl || ip
+        ? {
+            request: new Request(cloudflareUrl || origin, {
+              headers: ip ? { "cf-connecting-ip": ip } : {},
+            }),
+          }
+        : {}),
     };
     return routes[name](event);
   });
@@ -223,6 +235,7 @@ async function request(
     body: data,
     cookies: response.headers.getSetCookie(),
     cacheControl: response.headers.get("cache-control"),
+    retryAfter: response.headers.get("retry-after"),
   };
 }
 
@@ -637,7 +650,14 @@ test("logout clears the browser session and removes the former password cookie",
   );
 });
 
-test("password reset invalidates existing sessions immediately", async () => {
+test("password reset lifts a login delay and invalidates existing sessions immediately", async () => {
+  for (let i = 0; i < 5; i++) {
+    assert.equal(
+      (await request("login", { ...credentials, password: "wrong" })).status,
+      401,
+    );
+  }
+  assert.equal((await request("login", credentials)).status, 429);
   const previous = sqlite
     .prepare("SELECT password, reset_id FROM admin_accounts WHERE id = 1")
     .get();
@@ -889,4 +909,83 @@ test("without a Cloudflare request the real request URL remains authoritative", 
     ).status,
     403,
   );
+});
+
+test("login allows ten attempts per IP per rolling minute, even across addresses", async (t) => {
+  const advance = clock(t);
+  const login = (i, ip = "192.0.2.1") =>
+    request(
+      "login",
+      { ...credentials, email: "missing" + i + "@example.test" },
+      {
+        ip,
+        headers: {
+          "X-Forwarded-For": "192.0.2." + i,
+          "CF-Connecting-IP": "192.0.2." + i,
+        },
+      },
+    );
+  const results = await Promise.all(
+    Array.from({ length: 12 }, (_, i) => login(i)),
+  );
+  assert.equal(results.filter((r) => r.status === 401).length, 10);
+  assert.equal(results.filter((r) => r.status === 429).length, 2);
+  const blocked = await login(13);
+  assert.equal(blocked.retryAfter, "60");
+  assert.equal(blocked.cacheControl, "no-store");
+  assert.equal((await login(14, "192.0.2.2")).status, 401);
+  advance(59);
+  assert.equal((await login(15)).status, 429);
+  advance(1);
+  assert.equal((await login(16)).status, 401);
+});
+
+test("parallel login failures share a case-insensitive account delay across IPs", async (t) => {
+  const advance = clock(t);
+  const fail = (i) =>
+    request(
+      "login",
+      {
+        email: i % 2 ? " ADMIN@EXAMPLE.TEST " : credentials.email,
+        password: "wrong",
+      },
+      { ip: "192.0.2." + i },
+    );
+  const first = await Promise.all(Array.from({ length: 8 }, (_, i) => fail(i)));
+  assert.equal(first.filter((r) => r.status === 401).length, 5);
+  assert.equal(first.filter((r) => r.status === 429).length, 3);
+  assert.equal((await request("login", credentials)).retryAfter, "30");
+  advance(29);
+  assert.equal((await fail(10)).retryAfter, "1");
+  advance(1);
+  assert.equal((await fail(11)).status, 401);
+  assert.equal((await fail(12)).retryAfter, "60");
+  advance(60);
+  assert.equal((await request("login", credentials)).status, 200);
+  assert.equal((await fail(13)).status, 401);
+  assert.equal((await fail(14)).status, 401);
+});
+
+test("login delay doubles up to five minutes and other accounts can still log in", async (t) => {
+  const advance = clock(t);
+  const fail = () =>
+    request("login", { ...credentials, email: "missing@example.test" });
+  for (let i = 0; i < 4; i++) assert.equal((await fail()).status, 401);
+  for (const wait of [30, 60, 120, 240, 300]) {
+    assert.equal((await fail()).status, 401);
+    assert.equal((await fail()).retryAfter, String(wait));
+    advance(wait);
+  }
+  assert.equal((await request("login", credentials)).status, 200);
+});
+
+test("unknown addresses get the same delay, which expires after 15 minutes", async (t) => {
+  const advance = clock(t);
+  const fail = () =>
+    request("login", { ...credentials, email: "missing@example.test" });
+  for (let i = 0; i < 5; i++) assert.equal((await fail()).status, 401);
+  assert.equal((await fail()).status, 429);
+  advance(900);
+  assert.equal((await fail()).status, 401);
+  assert.equal(sqlite.prepare("SELECT count(*) AS n FROM auth_log").get().n, 2);
 });

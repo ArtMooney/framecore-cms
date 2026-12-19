@@ -86,7 +86,7 @@ export default {
           });
 
           this.statusMessage =
-            "An email has been sent to your registered email address with a link to reset your password.";
+            "If this address is registered, check your inbox for a password reset link. If you already requested one, use the most recent email.";
           this.showStatusMessage = true;
           this.buttonText = savedText;
           this.loginEmail = "";

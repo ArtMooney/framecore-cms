@@ -1,3 +1,4 @@
+import { cmsAuthAttempts, installAttempts, clock } from "./auth-fixture.mjs";
 import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
 import { DatabaseSync } from "node:sqlite";
@@ -17,6 +18,7 @@ import {
 const fixtureKey = Symbol.for("framecore-cms.reset-test");
 const fixture = {
   schema: {
+    cmsAuthAttempts,
     settings: sqliteTable("site_settings", {
       id: integer("id").primaryKey(),
       emailFrom: text("email_from"),
@@ -89,6 +91,7 @@ const routes = {};
 let originalPassword;
 
 before(async () => {
+  installAttempts(sqlite);
   sqlite.exec(
     "CREATE TABLE site_settings (id INTEGER PRIMARY KEY, email_from TEXT)",
   );
@@ -104,6 +107,7 @@ before(async () => {
 });
 
 beforeEach(() => {
+  sqlite.exec("DELETE FROM auth_log");
   sqlite.exec("DELETE FROM site_settings");
   sqlite
     .prepare("INSERT INTO site_settings VALUES (1, ?)")
@@ -130,6 +134,7 @@ async function request(
     method = "POST",
     origin = "https://site.example.test",
     cloudflareUrl,
+    ip,
     headers = {},
   } = {},
 ) {
@@ -137,7 +142,13 @@ async function request(
   app.all("/**", async (event) => {
     event.context.cloudflare = {
       env: { DB: d1 },
-      ...(cloudflareUrl ? { request: new Request(cloudflareUrl) } : {}),
+      ...(cloudflareUrl || ip
+        ? {
+            request: new Request(cloudflareUrl || origin, {
+              headers: ip ? { "cf-connecting-ip": ip } : {},
+            }),
+          }
+        : {}),
     };
     return routes[name](event);
   });
@@ -270,7 +281,16 @@ test("missing or invalid senders preserve existing reset links for all accounts"
       sqlite.prepare("INSERT INTO site_settings VALUES (1, ?)").run(sender);
     }
     for (const email of ["admin@example.test", "missing@example.test"]) {
-      assert.equal((await request("reset", { email })).status, 500);
+      assert.equal(
+        (
+          await request(
+            "reset",
+            { email },
+            { ip: email === "admin@example.test" ? "192.0.2.1" : "192.0.2.2" },
+          )
+        ).status,
+        500,
+      );
     }
     assert.equal(
       sqlite.prepare("SELECT reset_id FROM admin_accounts").get().reset_id,
@@ -436,4 +456,90 @@ test("reset links keep Cloudflare's external HTTPS origin despite internal HTTP 
   assert.ok(!message.includes("localhost"));
   assert.ok(!message.includes("attacker.example"));
   assert.ok(!message.includes("client.example"));
+});
+
+test("reset limits even unknown addresses to five requests per IP per minute", async (t) => {
+  const advance = clock(t);
+  const reset = (ip) =>
+    request("reset", { email: "missing@example.test" }, { ip });
+  for (let i = 0; i < 5; i++)
+    assert.equal((await reset("192.0.2.1")).status, 200);
+  assert.equal((await reset("192.0.2.1")).status, 429);
+  assert.equal((await reset("192.0.2.2")).status, 200);
+  advance(60);
+  assert.equal((await reset("192.0.2.1")).status, 200);
+  assert.equal(fixture.sentEmails.length, 0);
+});
+
+test("reset silently preserves the active link and sends at most one mail per two minutes and three per rolling hour", async (t) => {
+  const advance = clock(t);
+  const reset = (i) =>
+    request(
+      "reset",
+      { email: i % 2 ? " ADMIN@example.test " : "admin@example.test" },
+      { ip: "192.0.2." + i },
+    );
+  const results = await Promise.all(
+    Array.from({ length: 8 }, (_, i) => reset(i)),
+  );
+  for (const result of results)
+    assert.deepEqual(result, { status: 200, body: "ok" });
+  assert.equal(fixture.sentEmails.length, 1);
+  const token = () =>
+    sqlite.prepare("SELECT reset_id FROM admin_accounts").get().reset_id;
+  const first = token();
+  advance(119);
+  assert.deepEqual(await reset(10), { status: 200, body: "ok" });
+  assert.equal(token(), first);
+  assert.equal(fixture.sentEmails.length, 1);
+  advance(1);
+  await reset(11);
+  assert.equal(fixture.sentEmails.length, 2);
+  advance(120);
+  await reset(12);
+  assert.equal(fixture.sentEmails.length, 3);
+  const third = token();
+  advance(3359);
+  assert.deepEqual(await reset(13), { status: 200, body: "ok" });
+  assert.equal(token(), third);
+  assert.equal(fixture.sentEmails.length, 3);
+  advance(1);
+  await reset(14);
+  assert.equal(fixture.sentEmails.length, 4);
+  assert.notEqual(token(), third);
+});
+
+test("reset mail limits are independent per account and separate from the IP quota", async (t) => {
+  const advance = clock(t);
+  sqlite.exec(
+    "INSERT INTO admin_accounts VALUES (2,'second@example.test','unused',NULL)",
+  );
+  const send = (email) => request("reset", { email });
+  for (const email of ["admin@example.test", "second@example.test"]) {
+    assert.equal((await send(email)).status, 200);
+    assert.equal((await send(email)).status, 200);
+  }
+  assert.deepEqual(
+    fixture.sentEmails.map((m) => m.options.body.get("to")),
+    ["Admin@example.test", "second@example.test"],
+  );
+  advance(120);
+  await send("second@example.test");
+  assert.equal(fixture.sentEmails.length, 3);
+});
+
+test("missing client IP shares one limit and ignores client forwarding headers", async () => {
+  for (let i = 0; i < 6; i++) {
+    const response = await request(
+      "reset",
+      { email: "missing@example.test" },
+      {
+        headers: {
+          "X-Forwarded-For": "192.0.2." + i,
+          "CF-Connecting-IP": "192.0.2." + i,
+        },
+      },
+    );
+    assert.equal(response.status, i < 5 ? 200 : 429);
+  }
 });
