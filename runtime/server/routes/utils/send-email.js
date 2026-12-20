@@ -1,20 +1,32 @@
 import { $fetch } from "ofetch";
 import { useRuntimeConfig } from "nuxt/server";
 
-export function getDevMailTo(config) {
-  const inbox = config.devMailTo?.trim();
+export function getMailConfig(event) {
+  // Worker bindings can arrive after Nuxt initializes its shared configuration.
+  const config = useRuntimeConfig();
+  const env = event.context.cloudflare?.env;
+  const inbox = (env?.NUXT_DEV_MAIL_TO ?? config.devMailTo)?.trim();
   if (inbox && !/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(inbox)) {
     throw new Error("Set NUXT_DEV_MAIL_TO to a single email address");
   }
-  return inbox;
+  const apiKey = env?.NUXT_MAILGUN_API_KEY ?? config.mailgunApiKey;
+  const domain = env?.NUXT_MAILGUN_DOMAIN ?? config.mailgunDomain;
+  if (!domain) throw new Error("Set NUXT_MAILGUN_DOMAIN for password emails");
+  const baseUrl = (
+    (env?.NUXT_MAILGUN_BASE_URL ?? config.mailgunBaseUrl) ||
+    "https://api.eu.mailgun.net"
+  ).replace(/\/+$/, "");
+  const url = `${baseUrl}/v3/${encodeURIComponent(domain)}/messages`;
+  return { apiKey, inbox, url };
 }
 
-export async function sendEmail(from, to, subject, message, apiKey) {
-  const config = useRuntimeConfig();
-  const inbox = getDevMailTo(config);
-  const baseUrl = config.cmsMailgunBaseUrl.replace(/\/$/, "");
-  const url = `${baseUrl}/v3/${encodeURIComponent(config.cmsMailgunDomain)}/messages`;
-
+export async function sendEmail(
+  from,
+  to,
+  subject,
+  message,
+  { apiKey, inbox, url },
+) {
   try {
     return await $fetch(url, {
       method: "POST",

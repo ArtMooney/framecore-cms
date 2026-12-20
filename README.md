@@ -20,7 +20,7 @@ command in the consuming site's directory.
 created and pushed:
 
 ```sh
-npm install "github:ArtMooney/framecore-cms#0.5.0"
+npm install "github:ArtMooney/framecore-cms#0.6.0"
 ```
 
 The site can then be built without a local CMS checkout. To update later, run
@@ -298,8 +298,8 @@ its hosting environment instead. See [Nuxt runtime config](https://nuxt.com/docs
 | --------------------------- | -------------------------------- | ----------------------------------------------------------------------------------------- |
 | `NUXT_MAILGUN_API_KEY`      | Password emails                  | Mailgun API key, available only on the server.                                            |
 | `NUXT_DEV_MAIL_TO`          | Isolated testing                 | Redirect all password emails and replies to one private inbox. Leave unset in production. |
-| `NUXT_CMS_MAILGUN_DOMAIN`   | Password emails                  | Sending domain configured in Mailgun.                                                     |
-| `NUXT_CMS_MAILGUN_BASE_URL` | A different Mailgun API endpoint | Optional; defaults to `https://api.eu.mailgun.net`.                                       |
+| `NUXT_MAILGUN_DOMAIN`       | Password emails                  | Sending domain configured in Mailgun.                                                     |
+| `NUXT_MAILGUN_BASE_URL`     | A different Mailgun API endpoint | Optional; defaults to `https://api.eu.mailgun.net`.                                       |
 | `NUXT_CMS_SESSION_PASSWORD` | Admin login                      | Random server-only secret of at least 32 characters used to encrypt CMS session cookies.  |
 
 **Public variables**
@@ -330,6 +330,12 @@ Password emails require the Mailgun key and domain along with the
 [sender stored in D1](#password-email-sender).
 Regular login and content editing do not need Mailgun configuration.
 
+**Upgrading to 0.6.0** requires renaming `NUXT_CMS_MAILGUN_DOMAIN` to
+`NUXT_MAILGUN_DOMAIN` and any custom `NUXT_CMS_MAILGUN_BASE_URL` to
+`NUXT_MAILGUN_BASE_URL` in each environment that sends password emails.
+Rename any corresponding Nuxt runtime config entries to `mailgunDomain` and
+`mailgunBaseUrl`. The CMS no longer reads the old names.
+
 Image preview URLs use `<NUXT_PUBLIC_IMAGE_BASE_URL>/cms-files/<filename>`.
 If the base URL is omitted, the site must serve those files at
 `/cms-files/<filename>` on its own origin.
@@ -346,9 +352,9 @@ Example for the **site's** `.env`, using placeholder values:
 NUXT_CMS_SESSION_PASSWORD=replace-with-a-random-secret-of-at-least-32-characters
 # Required when using password emails:
 NUXT_MAILGUN_API_KEY=your-mailgun-api-key
-NUXT_CMS_MAILGUN_DOMAIN=mg.example.com
+NUXT_MAILGUN_DOMAIN=mg.example.com
 # Optional override; this is already the default:
-NUXT_CMS_MAILGUN_BASE_URL=https://api.eu.mailgun.net
+NUXT_MAILGUN_BASE_URL=https://api.eu.mailgun.net
 
 # Optional: image preview origin.
 NUXT_PUBLIC_IMAGE_BASE_URL=https://files.example.com
@@ -449,7 +455,7 @@ and actual release date, then keep `Unreleased` for upcoming changes.
 
 All shared code lives in this repository. Bump `package.json`, run the tests
 and verify the consuming sites, then commit and tag the release. Consumers can install
-`github:ArtMooney/framecore-cms#0.5.0` once that tag has been pushed. Pin a tag
+`github:ArtMooney/framecore-cms#0.6.0` once that tag has been pushed. Pin a tag
 or commit for deployed sites. Each site updates the dependency and redeploys
 when it wants the new version. There is no npm publication requirement.
 

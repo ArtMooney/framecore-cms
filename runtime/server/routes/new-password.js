@@ -1,14 +1,9 @@
 import { schema } from "#framecore-cms/config";
-import {
-  defineEventHandler,
-  createError,
-  readBody,
-  useRuntimeConfig,
-} from "nuxt/server";
+import { defineEventHandler, createError, readBody } from "nuxt/server";
 import { getEmailFrom } from "./utils/email-from.js";
 import { hashPassword } from "./utils/password.js";
 import { isValidResetToken } from "./utils/reset-token.js";
-import { sendEmail } from "./utils/send-email.js";
+import { getMailConfig, sendEmail } from "./utils/send-email.js";
 import { messageNewPassword } from "./content/message-new-password.js";
 import { requirePost } from "./utils/request.js";
 import { useDrizzle } from "../db.js";
@@ -19,7 +14,6 @@ const { users } = schema;
 
 export default defineEventHandler(async (event) => {
   requirePost(event);
-  const config = useRuntimeConfig();
   const body = await readBody(event);
 
   if (
@@ -91,7 +85,7 @@ export default defineEventHandler(async (event) => {
       user[0].email,
       "Your password to log into Simple CMS was changed",
       await messageNewPassword(),
-      config.mailgunApiKey,
+      getMailConfig(event),
     );
   } catch (error) {
     console.error("framecore-cms: password change notification failed", error);

@@ -5,6 +5,19 @@ integration instructions.
 
 ## Unreleased
 
+## 0.6.0 - 2026-12-20
+
+### Breaking changes
+
+- Before upgrading, rename `NUXT_CMS_MAILGUN_DOMAIN` to `NUXT_MAILGUN_DOMAIN`
+  and `NUXT_CMS_MAILGUN_BASE_URL` to `NUXT_MAILGUN_BASE_URL`. Password emails
+  use only the shared settings. The API key and default EU endpoint are unchanged.
+
+### Changed
+
+- Password emails read Mailgun settings and the test inbox from the current
+  Cloudflare Worker's bindings when available.
+
 ## 0.5.0 - 2026-12-19
 
 ### Added

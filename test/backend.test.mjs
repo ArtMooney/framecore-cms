@@ -57,8 +57,9 @@ const fixture = {
   staticContentTypes: { "Product page": { header: { image: "fileImg" } } },
   runtimeConfig: {
     cmsSessionPassword: "test-session-secret-with-at-least-32-characters",
-    cmsMailgunDomain: "mg.example.test",
-    cmsMailgunBaseUrl: "https://api.mailgun.test/",
+    mailgunApiKey: "api-key",
+    mailgunDomain: "mg.example.test",
+    mailgunBaseUrl: "https://api.mailgun.test/",
   },
   sentEmail: null,
 };
@@ -379,8 +380,8 @@ test("nested file handling reads the host content template", async () => {
   );
 });
 
-test("password reset email uses the configured Mailgun account and endpoint", async () => {
-  const { sendEmail } =
+test("password reset email uses the shared Mailgun settings", async () => {
+  const { getMailConfig, sendEmail } =
     await import("../runtime/server/routes/utils/send-email.js");
   assert.deepEqual(
     await sendEmail(
@@ -388,7 +389,7 @@ test("password reset email uses the configured Mailgun account and endpoint", as
       credentials.email,
       "Reset",
       "Reset link",
-      "api-key",
+      getMailConfig({ context: {} }),
     ),
     { id: "message-id" },
   );
@@ -402,6 +403,22 @@ test("password reset email uses the configured Mailgun account and endpoint", as
   );
   assert.equal(fixture.sentEmail.options.body.get("to"), credentials.email);
   assert.equal(fixture.sentEmail.options.body.get("text"), "Reset link");
+});
+
+test("password emails require a domain and default to the EU endpoint", async () => {
+  const { getMailConfig } =
+    await import("../runtime/server/routes/utils/send-email.js");
+  const env = {
+    NUXT_MAILGUN_DOMAIN: "mg.example.test",
+    NUXT_MAILGUN_BASE_URL: "",
+  };
+  const event = { context: { cloudflare: { env } } };
+  assert.equal(
+    getMailConfig(event).url,
+    "https://api.eu.mailgun.net/v3/mg.example.test/messages",
+  );
+  env.NUXT_MAILGUN_DOMAIN = "";
+  assert.throws(() => getMailConfig(event), /NUXT_MAILGUN_DOMAIN/);
 });
 
 test("bulk archive operations retain backupRef behavior and chunked writes", async () => {

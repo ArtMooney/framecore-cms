@@ -70,13 +70,13 @@ export default defineNuxtModule({
     const config = nuxt.options.runtimeConfig;
     for (const key of [
       "mailgunApiKey",
+      "mailgunDomain",
+      "mailgunBaseUrl",
       "devMailTo",
-      "cmsMailgunDomain",
       "cmsSessionPassword",
     ]) {
       config[key] ??= "";
     }
-    config.cmsMailgunBaseUrl ??= "https://api.eu.mailgun.net";
     config.public.imageBaseUrl ??= "";
 
     extendPages((pages) => {

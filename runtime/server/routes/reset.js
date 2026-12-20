@@ -1,12 +1,7 @@
 import { schema } from "#framecore-cms/config";
-import {
-  defineEventHandler,
-  createError,
-  readBody,
-  useRuntimeConfig,
-} from "nuxt/server";
+import { defineEventHandler, createError, readBody } from "nuxt/server";
 import { getEmailFrom } from "./utils/email-from.js";
-import { getDevMailTo, sendEmail } from "./utils/send-email.js";
+import { getMailConfig, sendEmail } from "./utils/send-email.js";
 import { messageEmailReset } from "./content/message-email-reset.js";
 import { createResetToken } from "./utils/reset-token.js";
 import { getCmsRequestURL, requirePost } from "./utils/request.js";
@@ -20,7 +15,6 @@ export default defineEventHandler(async (event) => {
   requirePost(event);
   const db = useDrizzle(event.context.cloudflare.env.DB);
   await limitAuthIp(event, db, "reset");
-  const config = useRuntimeConfig();
   const body = await readBody(event);
 
   if (typeof body?.email !== "string" || !body.email.trim()) {
@@ -31,7 +25,7 @@ export default defineEventHandler(async (event) => {
   }
 
   // Check mail configuration before changing reset tokens for any account.
-  getDevMailTo(config);
+  const mail = getMailConfig(event);
   const emailFrom = await getEmailFrom(db);
   const user = await db
     .select()
@@ -61,7 +55,7 @@ export default defineEventHandler(async (event) => {
     user[0].email,
     "Change password for your account on Simple CMS",
     await messageEmailReset(pageUrl, resetId),
-    config.mailgunApiKey,
+    mail,
   );
 
   return "ok";

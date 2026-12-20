@@ -72,6 +72,22 @@ async function configuredModule(modules = []) {
   };
 }
 
+test("only shared server-side Mailgun keys are registered", async () => {
+  const {
+    options: { runtimeConfig },
+  } = await configuredModule();
+  const mailKeys = (config) =>
+    Object.keys(config)
+      .filter((key) => /mailgun/i.test(key))
+      .sort();
+  assert.deepEqual(mailKeys(runtimeConfig), [
+    "mailgunApiKey",
+    "mailgunBaseUrl",
+    "mailgunDomain",
+  ]);
+  assert.deepEqual(mailKeys(runtimeConfig.public), []);
+});
+
 test("a consuming site gets Tailwind automatically and the CMS config is included", async () => {
   const { options, configureVite } = await configuredModule();
   for (const key of ["userName", "userPass"]) {

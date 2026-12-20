@@ -31,8 +31,8 @@ const fixture = {
     }),
   },
   runtimeConfig: {
-    cmsMailgunDomain: "mg.example.test",
-    cmsMailgunBaseUrl: "https://api.mailgun.test/",
+    mailgunDomain: "mg.example.test",
+    mailgunBaseUrl: "https://api.mailgun.test/",
     mailgunApiKey: "test-key",
   },
   sentEmails: [],
@@ -134,6 +134,7 @@ async function request(
     method = "POST",
     origin = "https://site.example.test",
     cloudflareUrl,
+    env,
     ip,
     headers = {},
   } = {},
@@ -141,7 +142,7 @@ async function request(
   const app = new H3({ silent: true });
   app.all("/**", async (event) => {
     event.context.cloudflare = {
-      env: { DB: d1 },
+      env: { DB: d1, ...env },
       ...(cloudflareUrl || ip
         ? {
             request: new Request(cloudflareUrl || origin, {
@@ -224,6 +225,28 @@ test("reset links use the site's origin and the stored email address", async () 
       .includes(`https://site.example.test/admin?validation=${token}`),
   );
   assert.ok(!message.get("text").includes("another.example.test"));
+});
+
+test("password reset uses the current Worker's mail bindings", async () => {
+  const env = {
+    NUXT_MAILGUN_API_KEY: "worker-key",
+    NUXT_MAILGUN_DOMAIN: "mail.worker.test",
+    NUXT_MAILGUN_BASE_URL: "https://api.worker.test/",
+    NUXT_DEV_MAIL_TO: "preview@worker.test",
+  };
+  const result = await request(
+    "reset",
+    { email: "admin@example.test" },
+    { env },
+  );
+  assert.equal(result.status, 200);
+  const [{ url, options }] = fixture.sentEmails;
+  assert.equal(url, "https://api.worker.test/v3/mail.worker.test/messages");
+  assert.equal(
+    options.headers.Authorization,
+    `Basic ${btoa("api:worker-key")}`,
+  );
+  assert.equal(options.body.get("to"), env.NUXT_DEV_MAIL_TO);
 });
 
 test("a private inbox receives all password emails and replies", async () => {
